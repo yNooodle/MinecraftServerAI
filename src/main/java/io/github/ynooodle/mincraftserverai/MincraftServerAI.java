@@ -41,7 +41,7 @@ public class MincraftServerAI {
                     LOGGER.warn("[MincraftServerAI] Model file missing at: {}", MODEL_PATH.toAbsolutePath());
                     return;
                 }
-                LOGGER.info("[MincraftServerAI] Loading GGUF language model into RAM...");
+                LOGGER.info("[MincraftServerAI] Loading Llama 3.2 3B GGUF model into RAM...");
                 ModelParameters params = new ModelParameters()
                         .setModel(MODEL_PATH.toString())
                         .setThreads(2)
@@ -71,7 +71,7 @@ public class MincraftServerAI {
                         String promptText = StringArgumentType.getString(ctx, "message");
                         MinecraftServer server = ctx.getSource().getServer();
                         ServerPlayer player = ctx.getSource().getPlayer();
-                        String senderName = (player != null) ? player.getName().getString() : "Console";
+                        String senderName = getSenderName(player);
 
                         if (model == null) {
                             ctx.getSource().sendFailure(Component.literal("§c[AI] Model not loaded or missing at config/mincraftserverai/model.gguf"));
@@ -86,17 +86,18 @@ public class MincraftServerAI {
 
                         CompletableFuture.runAsync(() -> {
                             try {
-                                String formattedPrompt = "<|im_start|>system\n"
+                                String formattedPrompt = "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n"
                                         + "Du bist ein lockerer, freundlicher Gesprächspartner auf einem Minecraft-Server. "
                                         + "Unterhalte dich ganz normal auf Deutsch über Alltagsthemen, Wissen, Witze und Smalltalk. "
-                                        + "Antworte kurz, natürlich und verständlich in 1 bis 4 Sätzen.<|im_end|>\n"
-                                        + "<|im_start|>user\n" + senderName + ": " + promptText + "<|im_end|>\n"
-                                        + "<|im_start|>assistant\n";
+                                        + "Antworte kurz, natürlich und verständlich in 1 bis 4 Sätzen.<|eot_id|>"
+                                        + "<|start_header_id|>user<|end_header_id|>\n\n"
+                                        + senderName + ": " + promptText + "<|eot_id|>"
+                                        + "<|start_header_id|>assistant<|end_header_id|>\n\n";
 
                                 InferenceParameters inferParams = new InferenceParameters(formattedPrompt)
                                         .setTemperature(0.7f)
                                         .setNPredict(180)
-                                        .setStopStrings("<|im_end|>", "<|im_start|>");
+                                        .setStopStrings("<|eot_id|>", "<|end_of_text|>");
 
                                 String response = model.complete(inferParams).trim();
 
@@ -115,5 +116,9 @@ public class MincraftServerAI {
                     })
                 )
         );
+    }
+
+    private static String getSenderName(ServerPlayer player) {
+        return (player != null) ? player.getName().getString() : "Console";
     }
 }
